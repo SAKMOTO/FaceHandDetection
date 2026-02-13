@@ -1,0 +1,276 @@
+import cv2
+import numpy as np
+import mediapipe as mp
+import time
+
+# Initialize MediaPipe solutions
+mp_face_detection = mp.solutions.face_detection
+mp_face_mesh = mp.solutions.face_mesh
+mp_hands = mp.solutions.hands
+mp_drawing = mp.solutions.drawing_utils
+mp_drawing_styles = mp.solutions.drawing_styles
+
+# Initialize models
+face_detection = mp_face_detection.FaceDetection(model_selection=1, min_detection_confidence=0.5)
+face_mesh = mp_face_mesh.FaceMesh(
+    max_num_faces=2,
+    refine_landmarks=True,
+    min_detection_confidence=0.5,
+    min_tracking_confidence=0.5)
+
+hands = mp_hands.Hands(
+    model_complexity=1,
+    min_detection_confidence=0.5,
+    min_tracking_confidence=0.5)
+
+class BharatanatyamMudraRecognizer:
+    def __init__(self):
+        # Bharatanatyam mudras (single hand gestures)
+        self.mudras = [
+            "Pataka", "Tripataka", "Ardhapataka", "Kartarimukha", 
+            "Mayura", "Ardhachandra", "Arala", "Sukhatunda",
+            "Mushti", "Shikhara", "Kapitta", "Katakamukha",
+            "Suchi", "Chandrakala", "Padmakosha", "Sarpashirsha",
+            "Mrigashirsha", "Simhamukha", "Kangula", "Alapadma",
+            "Chatura", "Bhramara", "Hamsasya", "Hamsapaksha",
+            "Samdamsha", "Mukula", "Tamrachuda", "Trishula"
+        ]
+        
+        # Mudra descriptions and uses
+        self.mudra_info = {
+            "Pataka": "Flag gesture. Used for clouds, forests, night, river, etc.",
+            "Tripataka": "Three parts of a flag. Used for crown, tree, fire, etc.",
+            "Ardhapataka": "Half flag. Used for leaves, bank, tower, etc.",
+            "Kartarimukha": "Scissors face. Used for separation, corner, fall, etc.",
+            "Mayura": "Peacock. Used for peacock, bird, creeper, etc.",
+            "Ardhachandra": "Half moon. Used for moon, spear, waist, etc.",
+            "Arala": "Bent. Used for drinking nectar, poison, etc.",
+            "Sukhatunda": "Parrot's beak. Used for shooting arrows, etc.",
+            "Mushti": "Fist. Used for holding things, steadiness, etc.",
+            "Shikhara": "Spire. Used for bow, questioning, etc.",
+            "Kapitta": "Elephant apple. Used for Lakshmi, Saraswati, etc.",
+            "Katakamukha": "Opening in a bracelet. Used for picking flowers, etc.",
+            "Suchi": "Needle. Used for number one, pointing, etc.",
+            "Chandrakala": "Crescent moon. Used for moon, face, etc.",
+            "Padmakosha": "Lotus bud. Used for fruit, bud, breast, etc.",
+            "Sarpashirsha": "Snake head. Used for snake, sandal paste, etc.",
+            "Mrigashirsha": "Deer head. Used for deer, woman, etc.",
+            "Simhamukha": "Lion face. Used for lion, face, etc.",
+            "Kangula": "Lingam. Used for bell, etc.",
+            "Alapadma": "Fully bloomed lotus. Used for beauty, fullness, etc.",
+            "Chatura": "Clever. Used for cleverness, etc.",
+            "Bhramara": "Bee. Used for bee, parrot, etc.",
+            "Hamsasya": "Swan bill. Used for painting, writing, etc.",
+            "Hamsapaksha": "Swan wing. Used for wings, etc.",
+            "Samdamsha": "Pincers. Used for pain, etc.",
+            "Mukula": "Bud. Used for flower bud, etc.",
+            "Tamrachuda": "Cock. Used for cock, bird, etc.",
+            "Trishula": "Trident. Used for trident, etc."
+        }
+        
+        # Dance information
+        self.dance_info = {
+            "name": "Bharatanatyam",
+            "origin": "Tamil Nadu, South India",
+            "description": "One of the oldest classical dance forms of India, originating from Tamil Nadu. \
+                           It is known for its fixed upper torso, bent legs, rhythmic footwork, \
+                           and elaborate gestures and expressions.",
+            "key_elements": "Nritta (pure dance), Nritya (expressive dance), Natya (dramatic element)",
+            "costume": "Traditional silk sari with pleated cloth in front, jewelry and bells",
+            "music": "Carnatic classical music with instruments like mridangam, flute, violin, veena"
+        }
+        
+    def recognize_mudra(self, hand_landmarks, image_shape):
+        """
+        Recognize Bharatanatyam mudra based on hand landmarks
+        This is a simplified version - in a real application, you would use a trained model
+        """
+        h, w = image_shape[:2]
+        
+        # Get key landmark positions
+        thumb_tip = hand_landmarks.landmark[4]
+        thumb_ip = hand_landmarks.landmark[3]
+        index_tip = hand_landmarks.landmark[8]
+        index_pip = hand_landmarks.landmark[6]
+        middle_tip = hand_landmarks.landmark[12]
+        middle_pip = hand_landmarks.landmark[10]
+        ring_tip = hand_landmarks.landmark[16]
+        ring_pip = hand_landmarks.landmark[14]
+        pinky_tip = hand_landmarks.landmark[20]
+        pinky_pip = hand_landmarks.landmark[18]
+        wrist = hand_landmarks.landmark[0]
+        
+        # Calculate distances and angles
+        thumb_extended = thumb_tip.y < thumb_ip.y
+        index_extended = index_tip.y < index_pip.y
+        middle_extended = middle_tip.y < middle_pip.y
+        ring_extended = ring_tip.y < ring_pip.y
+        pinky_extended = pinky_tip.y < pinky_pip.y
+        
+        # Calculate distance between thumb and index tips
+        thumb_index_distance = ((thumb_tip.x - index_tip.x) ** 2 + (thumb_tip.y - index_tip.y) ** 2) ** 0.5
+        
+        # Simple heuristic-based mudra recognition
+        if all([thumb_extended, index_extended, middle_extended, ring_extended, pinky_extended]):
+            return "Pataka", 0.9
+        elif all([thumb_extended, index_extended, middle_extended, not ring_extended, not pinky_extended]):
+            return "Tripataka", 0.85
+        elif all([thumb_extended, index_extended, not middle_extended, not ring_extended, not pinky_extended]):
+            return "Ardhapataka", 0.8
+        elif all([not thumb_extended, index_extended, middle_extended, not ring_extended, not pinky_extended]):
+            return "Kartarimukha", 0.8
+        elif all([thumb_extended, index_extended, middle_extended, ring_extended, not pinky_extended]):
+            return "Mayura", 0.85
+        elif thumb_index_distance < 0.05 and all([index_extended, middle_extended, ring_extended, pinky_extended]):
+            return "Mushti", 0.8
+        elif all([not thumb_extended, not index_extended, not middle_extended, not ring_extended, not pinky_extended]):
+            return "Shikhara", 0.9
+        elif thumb_index_distance < 0.03 and all([index_extended, middle_extended, ring_extended, pinky_extended]):
+            return "Kapitta", 0.8
+        else:
+            # Default to a common mudra if none specifically detected
+            return "Pataka", 0.7
+
+# Initialize video capture
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    print("Error: Could not open camera")
+    exit(1)
+
+prev_time = 0
+curr_time = 0
+
+# Initialize mudra recognizer
+mudra_recognizer = BharatanatyamMudraRecognizer()
+
+# Display mode
+display_mode = "mudra"  # Can be "mudra", "dance_info", or "both"
+
+print("Bharatanatyam Mudra Recognition System")
+print("Press 'm' to toggle mudra display")
+print("Press 'd' to toggle dance information")
+print("Press 'b' to show both mudra and dance info")
+print("Press 'q' to quit")
+
+while cap.isOpened():
+    success, frame = cap.read()
+    if not success:
+        print("Ignoring empty camera frame.")
+        continue
+
+    frame = cv2.flip(frame, 1)
+    image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    image_rgb.flags.writeable = False
+    
+    face_detection_results = face_detection.process(image_rgb)
+    face_mesh_results = face_mesh.process(image_rgb)
+    hands_results = hands.process(image_rgb)
+    
+    image_rgb.flags.writeable = True
+    frame = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
+    
+    # Face detection
+    if face_detection_results.detections:
+        for detection in face_detection_results.detections:
+            mp_drawing.draw_detection(frame, detection)
+    
+    # Face mesh drawing
+    if face_mesh_results.multi_face_landmarks:
+        for face_landmarks in face_mesh_results.multi_face_landmarks:
+            mp_drawing.draw_landmarks(
+                image=frame,
+                landmark_list=face_landmarks,
+                connections=mp_face_mesh.FACEMESH_TESSELATION,
+                landmark_drawing_spec=None,
+                connection_drawing_spec=mp_drawing_styles.get_default_face_mesh_tesselation_style())
+    
+    # Hand landmarks + Mudra recognition
+    detected_mudras = []
+    if hands_results.multi_hand_landmarks:
+        for hand_landmarks in hands_results.multi_hand_landmarks:
+            mp_drawing.draw_landmarks(
+                frame,
+                hand_landmarks,
+                mp_hands.HAND_CONNECTIONS,
+                mp_drawing_styles.get_default_hand_landmarks_style(),
+                mp_drawing_styles.get_default_hand_connections_style())
+            
+            # Recognize mudra
+            mudra_name, confidence = mudra_recognizer.recognize_mudra(hand_landmarks, frame.shape)
+            detected_mudras.append((mudra_name, confidence))
+    
+    # Display information based on mode
+    y_offset = 30
+    if display_mode in ["mudra", "both"] and detected_mudras:
+        for i, (mudra_name, confidence) in enumerate(detected_mudras):
+            cv2.putText(frame, f"Mudra {i+1}: {mudra_name} ({confidence:.2f})", 
+                       (10, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            y_offset += 30
+            
+            # Show mudra information
+            if display_mode == "both":
+                info = mudra_recognizer.mudra_info.get(mudra_name, "No information available")
+                # Split info into multiple lines if too long
+                words = info.split()
+                lines = []
+                current_line = ""
+                for word in words:
+                    if len(current_line) + len(word) < 60:
+                        current_line += word + " "
+                    else:
+                        lines.append(current_line)
+                        current_line = word + " "
+                if current_line:
+                    lines.append(current_line)
+                
+                for line in lines:
+                    cv2.putText(frame, line, (10, y_offset), 
+                               cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
+                    y_offset += 20
+    
+    if display_mode in ["dance_info", "both"]:
+        # Display dance information
+        cv2.putText(frame, f"Dance: {mudra_recognizer.dance_info['name']}", 
+                   (10, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+        y_offset += 30
+        
+        info_parts = [
+            f"Origin: {mudra_recognizer.dance_info['origin']}",
+            f"Description: {mudra_recognizer.dance_info['description'][:80]}...",
+            f"Elements: {mudra_recognizer.dance_info['key_elements']}",
+            f"Costume: {mudra_recognizer.dance_info['costume'][:80]}...",
+            f"Music: {mudra_recognizer.dance_info['music'][:80]}..."
+        ]
+        
+        for part in info_parts:
+            cv2.putText(frame, part, (10, y_offset), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            y_offset += 20
+    
+    # FPS display
+    curr_time = time.time()
+    fps = 1 / (curr_time - prev_time) if (curr_time - prev_time) > 0 else 0
+    prev_time = curr_time
+    cv2.putText(frame, f"FPS: {int(fps)}", (10, frame.shape[0] - 10), 
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+    
+    # Display mode information
+    cv2.putText(frame, f"Display: {display_mode}", (frame.shape[1] - 200, 30), 
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+    
+    cv2.imshow('Bharatanatyam Mudra Recognition', frame)
+    
+    key = cv2.waitKey(5) & 0xFF
+    if key == ord('q'):
+        break
+    elif key == ord('m'):
+        display_mode = "mudra"
+    elif key == ord('d'):
+        display_mode = "dance_info"
+    elif key == ord('b'):
+        display_mode = "both"
+
+# Clean up
+cap.release()
+cv2.destroyAllWindows()
